@@ -15,7 +15,7 @@ serviceAccount:
 
 # -- Backend ------------------------------------------------
 backend:
-  replicaCount: 2
+  replicaCount: 1
 
   image:
     repository: ACCOUNT_ID.dkr.ecr.ap-south-1.amazonaws.com/dcmusic-backend
