@@ -417,3 +417,39 @@ This document catalogs every technical problem, root cause, error message, and r
      ```promql
      sum(rate(http_server_requests_seconds_sum{namespace="dcmusic"}[1m])) / sum(rate(http_server_requests_seconds_count{namespace="dcmusic"}[1m]))
      ```
+
+---
+
+### Issue 23: Audio Stream 404 ("Stream error — check connection") with Multi-Replica Pods
+
+- **Symptoms / Error Message**:
+  Songs upload without errors, and the song list displays metadata properly. However, when clicking the Play button, the player shows `Stream error — check connection` and the browser network tab shows `404 Not Found` on `/api/songs/stream/<filename>`.
+- **Root Cause**:
+  The backend deployment was running with `replicaCount: 2` and mounting an ephemeral `emptyDir: {}` volume at `/app/uploads`. When a song was uploaded via POST `/api/songs/upload`, Kubernetes routed the request to Pod A, which wrote the MP3 to its local `emptyDir` storage. When the user later clicked Play, the browser issued a GET `/api/songs/stream/<filename>` request, which the Kubernetes Service load-balanced to Pod B. Because each pod in a Deployment has its own isolated `emptyDir` volume, Pod B did not possess the file, returning HTTP 404.
+- **Resolution**:
+  1. In `helm/dcmusic/values.yaml`, set `backend.replicaCount: 1` so that upload and stream traffic always terminates on the identical pod instance while utilizing local/ephemeral storage.
+  2. For multi-replica production scale-out, configure persistent shared storage such as AWS EFS with an `EFS CSI Driver` (ReadWriteMany PVC) or direct S3 object storage with presigned URLs.
+
+---
+
+### Issue 24: Jumper Git Pull Overwrite Conflict on `monitoring/install.sh`
+
+- **Symptoms / Error Message**:
+  Running `git pull origin main` on the EC2 Jumper host fails with:
+  ```text
+  error: Your local changes to the following files would be overwritten by merge:
+          monitoring/install.sh
+  Please commit your changes or stash them before you merge.
+  Aborting
+  ```
+- **Root Cause**:
+  Local execution or test edits modified `monitoring/install.sh` in the working tree of the Jumper host without committing, preventing Git from fast-forwarding to upstream `main`.
+- **Resolution**:
+  Discard local untracked/unstaged changes on the Jumper and force sync with remote `main`:
+  ```bash
+  cd ~/Prod_DevOps
+  git checkout -- monitoring/install.sh
+  # or discard all local edits:
+  git reset --hard origin/main
+  git pull origin main
+  ```
