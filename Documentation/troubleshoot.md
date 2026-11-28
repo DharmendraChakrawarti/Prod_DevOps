@@ -24,6 +24,7 @@ This document catalogs every technical problem, root cause, error message, and r
 16. [Issue 16: Grafana Pod OOMKilled (Exit Code 137)](#issue-16-grafana-pod-oomkilled-exit-code-137)
 17. [Issue 17: Grafana Dashboard "No Data" (Unresolved Datasource UID)](#issue-17-grafana-dashboard-no-data-unresolved-datasource-uid)
 18. [Issue 18: Helm Upgrade Fails on Fresh Cluster (`no matches for kind "ServiceMonitor"`)](#issue-18-helm-upgrade-fails-on-fresh-cluster-no-matches-for-kind-servicemonitor)
+19. [Issue 19: Helm Namespace Ownership Metadata Validation Error](#issue-19-helm-namespace-ownership-metadata-validation-error)
 
 ---
 
@@ -352,3 +353,16 @@ This document catalogs every technical problem, root cause, error message, and r
      ```
      This allows Helm to safely skip the `ServiceMonitor` if Prometheus Operator is not installed, while automatically rendering it once Prometheus CRDs exist.
   2. Wrapped post-action failure diagnostics in `Jenkinsfile` with `withCredentials` AWS credentials so `kubectl` diagnostic commands succeed without authentication errors.
+
+---
+
+### Issue 19: Helm Namespace Ownership Metadata Validation Error
+
+- **Symptoms / Error Message**:
+  ```text
+  Error: Unable to continue with install: Namespace "dcmusic" in namespace "" exists and cannot be imported into the current release: invalid ownership metadata; label validation error: missing key "app.kubernetes.io/managed-by": must be set to "Helm"; annotation validation error: missing key "meta.helm.sh/release-name": must be set to "dcmusic"; annotation validation error: missing key "meta.helm.sh/release-namespace": must be set to "dcmusic"
+  ```
+- **Root Cause**:
+  `helm/dcmusic/templates/` contained a `namespace.yaml` file that attempted to manage the `Namespace` resource as a release object. When the namespace was pre-created (e.g., by the monitoring bootstrap script to install the backend `ServiceMonitor`), Helm refused to install the release because the pre-existing namespace lacked Helm release ownership labels and annotations.
+- **Resolution**:
+  Removed `namespace.yaml` from `helm/dcmusic/templates/`. Namespaces are cluster-level objects and should be managed via Helm's `--create-namespace` CLI flag or pre-provisioned by infrastructure/platform bootstrap scripts, not embedded inside application chart templates.
