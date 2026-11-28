@@ -25,6 +25,7 @@ This document catalogs every technical problem, root cause, error message, and r
 17. [Issue 17: Grafana Dashboard "No Data" (Unresolved Datasource UID)](#issue-17-grafana-dashboard-no-data-unresolved-datasource-uid)
 18. [Issue 18: Helm Upgrade Fails on Fresh Cluster (`no matches for kind "ServiceMonitor"`)](#issue-18-helm-upgrade-fails-on-fresh-cluster-no-matches-for-kind-servicemonitor)
 19. [Issue 19: Helm Namespace Ownership Metadata Validation Error](#issue-19-helm-namespace-ownership-metadata-validation-error)
+20. [Issue 20: Music Upload Fails (`413 Request Entity Too Large` / Volume Permission Denied)](#issue-20-music-upload-fails-413-request-entity-too-large--volume-permission-denied)
 
 ---
 
@@ -366,3 +367,16 @@ This document catalogs every technical problem, root cause, error message, and r
   `helm/dcmusic/templates/` contained a `namespace.yaml` file that attempted to manage the `Namespace` resource as a release object. When the namespace was pre-created (e.g., by the monitoring bootstrap script to install the backend `ServiceMonitor`), Helm refused to install the release because the pre-existing namespace lacked Helm release ownership labels and annotations.
 - **Resolution**:
   Removed `namespace.yaml` from `helm/dcmusic/templates/`. Namespaces are cluster-level objects and should be managed via Helm's `--create-namespace` CLI flag or pre-provisioned by infrastructure/platform bootstrap scripts, not embedded inside application chart templates.
+
+---
+
+### Issue 20: Music Upload Fails (`413 Request Entity Too Large` / Volume Permission Denied)
+
+- **Symptoms / Error Message**:
+  Uploading songs in the frontend fails with "Upload failed." or HTTP 413.
+- **Root Cause**:
+  1. **Nginx 1MB Payload Limit:** In `frontend/Dockerfile`, Nginx had no `client_max_body_size` configured. By default, Nginx caps request bodies at `1m`. Audio files (typically 3MB–20MB) were immediately rejected with `413 Request Entity Too Large` before reaching Spring Boot.
+  2. **Non-Root Pod Volume Permissions:** The backend container runs as non-root `appuser` (UID 1001). When an `emptyDir` or PVC volume is mounted at `/app/uploads`, Kubernetes defaults volume permissions to `root:root` (`0755`), preventing `appuser` from writing uploaded files.
+- **Resolution**:
+  1. Configured `client_max_body_size 50M;` in `frontend/Dockerfile` Nginx configuration (matching Spring Boot's 50MB multipart limit).
+  2. Added `fsGroup: 1001` to `spec.securityContext` in `helm/dcmusic/templates/backend-deployment.yaml` and `helm/dcmusic/values.yaml` so Kubernetes assigns group ownership of `/app/uploads` to GID 1001.

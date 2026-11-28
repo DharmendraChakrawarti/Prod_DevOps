@@ -49,6 +49,9 @@ server {
     root /usr/share/nginx/html;
     index index.html;
 
+    # Allow uploading music files up to 50MB (matches Spring Boot max file size)
+    client_max_body_size 50M;
+
     # Security headers
     add_header X-Frame-Options "SAMEORIGIN" always;
     add_header X-Content-Type-Options "nosniff" always;

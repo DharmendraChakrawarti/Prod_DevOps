@@ -24,6 +24,7 @@ spec:
       serviceAccountName: {{ include "dcmusic.serviceAccountName" . }}
       securityContext:
         runAsNonRoot: {{ .Values.backend.securityContext.runAsNonRoot }}
+        fsGroup: {{ .Values.backend.securityContext.fsGroup | default 1001 }}
       containers:
         - name: backend
           image: "{{ .Values.backend.image.repository }}:{{ .Values.backend.image.tag }}"

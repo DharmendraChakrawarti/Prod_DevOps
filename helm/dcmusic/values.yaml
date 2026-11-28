@@ -83,6 +83,7 @@ backend:
   securityContext:
     runAsNonRoot: false
     readOnlyRootFilesystem: false
+    fsGroup: 1001
 
 # -- Frontend -----------------------------------------------
 frontend:
