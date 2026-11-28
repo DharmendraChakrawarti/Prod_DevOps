@@ -335,6 +335,13 @@ pipeline {
 
                         echo "📡 Connecting to RDS Host: ${rdsHost}"
 
+                        // Clean up any unmanaged ServiceMonitor from raw kubectl so Helm can install and own it cleanly
+                        sh """
+                            if ! kubectl get servicemonitor ${PROJECT_NAME}-backend-monitor -n ${PROJECT_NAME} -o jsonpath='{.metadata.labels.app\\.kubernetes\\.io/managed-by}' 2>/dev/null | grep -q "Helm"; then
+                                kubectl delete servicemonitor ${PROJECT_NAME}-backend-monitor -n ${PROJECT_NAME} 2>/dev/null || true
+                            fi
+                        """
+
                         // Try Helm upgrade first; fall back to kubectl if Helm chart not found
                         def helmResult = sh(
                             script: """

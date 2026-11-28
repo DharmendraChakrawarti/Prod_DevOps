@@ -44,31 +44,6 @@ kubectl create configmap dcmusic-dashboard \
     --dry-run=client -o yaml | kubectl apply -f -
 kubectl label configmap dcmusic-dashboard -n monitoring grafana_dashboard="1" --overwrite
 
-# Step 6: Deploy ServiceMonitor for DC Music backend
-echo "🔍 Deploying ServiceMonitor for DC Music backend..."
-kubectl create namespace dcmusic --dry-run=client -o yaml | kubectl apply -f -
-cat <<EOF | kubectl apply -f -
-apiVersion: monitoring.coreos.com/v1
-kind: ServiceMonitor
-metadata:
-  name: dcmusic-backend-monitor
-  namespace: dcmusic
-  labels:
-    app.kubernetes.io/name: dcmusic
-    app.kubernetes.io/instance: dcmusic
-    app.kubernetes.io/component: backend
-    release: prometheus
-spec:
-  selector:
-    matchLabels:
-      app.kubernetes.io/component: backend
-  endpoints:
-    - port: http
-      path: /actuator/prometheus
-      interval: 15s
-      scrapeTimeout: 10s
-EOF
-
 # Ensure Grafana reloads the dashboard immediately
 echo "🔄 Reloading Grafana deployment to sync dashboard ConfigMap..."
 kubectl rollout restart deployment prometheus-grafana -n monitoring 2>/dev/null || true
