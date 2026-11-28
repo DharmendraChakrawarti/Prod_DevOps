@@ -26,6 +26,8 @@ This document catalogs every technical problem, root cause, error message, and r
 18. [Issue 18: Helm Upgrade Fails on Fresh Cluster (`no matches for kind "ServiceMonitor"`)](#issue-18-helm-upgrade-fails-on-fresh-cluster-no-matches-for-kind-servicemonitor)
 19. [Issue 19: Helm Namespace Ownership Metadata Validation Error](#issue-19-helm-namespace-ownership-metadata-validation-error)
 20. [Issue 20: Music Upload Fails (`413 Request Entity Too Large` / Volume Permission Denied)](#issue-20-music-upload-fails-413-request-entity-too-large--volume-permission-denied)
+21. [Issue 21: Audio Playback Error (Port 8080 Hardcoded in Player Stream URL)](#issue-21-audio-playback-error-port-8080-hardcoded-in-player-stream-url)
+22. [Issue 22: Grafana 5xx Error Rate and Response Time Showing "No Data"](#issue-22-grafana-5xx-error-rate-and-response-time-showing-no-data)
 
 ---
 
@@ -380,3 +382,38 @@ This document catalogs every technical problem, root cause, error message, and r
 - **Resolution**:
   1. Configured `client_max_body_size 50M;` in `frontend/Dockerfile` Nginx configuration (matching Spring Boot's 50MB multipart limit).
   2. Added `fsGroup: 1001` to `spec.securityContext` in `helm/dcmusic/templates/backend-deployment.yaml` and `helm/dcmusic/values.yaml` so Kubernetes assigns group ownership of `/app/uploads` to GID 1001.
+
+---
+
+### Issue 21: Audio Playback Error (Port 8080 Hardcoded in Player Stream URL)
+
+- **Symptoms / Error Message**:
+  Songs upload successfully, but clicking "Play" fails to stream with `Audio playback error — check backend stream URL` or connection timeout in the browser console.
+- **Root Cause**:
+  `frontend/src/components/Player.jsx` had a `getStreamUrl` helper that hardcoded `:8080` onto `window.location.hostname` (`${protocol}//${hostname}:8080/api/songs/stream/...`). When accessed via the frontend AWS LoadBalancer on port 80, the browser attempted to connect to the frontend ELB on port 8080. Because the frontend ELB only listens on port 80, the connection timed out.
+- **Resolution**:
+  Updated `getStreamUrl` to use relative `/api/songs/stream/...` in production (routed internally by Nginx on port 80 to the backend service) and fallback to `localhost:8080` only during local Vite development.
+
+---
+
+### Issue 22: Grafana 5xx Error Rate and Response Time Showing "No Data"
+
+- **Symptoms / Error Message**:
+  HTTP Request Rate and JVM metrics show live data, but `Error Rate (5xx)` and `Response Time (P50 / P95 / P99)` panels display "No data".
+- **Root Cause**:
+  1. **5xx Error Rate:** When there are zero server errors in the application, Prometheus returns an empty vector for `http_server_requests_seconds_count{status=~"5.."}`. An empty vector divided by total requests yields an empty vector, which Grafana renders as "No data" rather than 0%.
+  2. **Histogram Buckets Missing:** Micrometer in Spring Boot does not generate percentile distribution buckets (`http_server_requests_seconds_bucket`) by default. Without buckets, `histogram_quantile()` returns empty.
+- **Resolution**:
+  1. Updated the PromQL expression for 5xx Error Rate to default to 0 when errors are absent:
+     ```promql
+     (sum(rate(http_server_requests_seconds_count{namespace="dcmusic",status=~"5.."}[1m])) or (sum(rate(http_server_requests_seconds_count{namespace="dcmusic"}[1m])) * 0)) / sum(rate(http_server_requests_seconds_count{namespace="dcmusic"}[1m]))
+     ```
+  2. Enabled percentile histograms in `application.properties` and `application-aws.properties`:
+     ```properties
+     management.metrics.distribution.percentiles-histogram.http.server.requests=true
+     management.metrics.distribution.percentiles.http.server.requests=0.5,0.95,0.99
+     ```
+  3. Added an "Average Response Time" target to the panel as an immediate metric:
+     ```promql
+     sum(rate(http_server_requests_seconds_sum{namespace="dcmusic"}[1m])) / sum(rate(http_server_requests_seconds_count{namespace="dcmusic"}[1m]))
+     ```

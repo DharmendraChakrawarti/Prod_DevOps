@@ -14,12 +14,14 @@ function formatTime(seconds) {
   return `${mins}:${secs.toString().padStart(2, '0')}`;
 }
 
-// Build stream URL dynamically — works on localhost AND EC2
+// Build stream URL dynamically — works on localhost AND cloud deployment via Nginx reverse proxy
 function getStreamUrl(fileUrl) {
-  const hostname = window.location.hostname;
-  const protocol = window.location.protocol;
-  // Always stream from the backend on port 8080
-  return `${protocol}//${hostname}:8080/api/songs/stream/${encodeURIComponent(fileUrl)}`;
+  // If running via Vite dev server directly (localhost:5173), fallback to localhost:8080
+  if (window.location.port === '5173') {
+    return `http://localhost:8080/api/songs/stream/${encodeURIComponent(fileUrl)}`;
+  }
+  // In production (EKS/EC2), stream via relative /api reverse proxied by Nginx on port 80
+  return `/api/songs/stream/${encodeURIComponent(fileUrl)}`;
 }
 
 export default function Player() {
